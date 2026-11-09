@@ -1,69 +1,143 @@
-= Event Listeners
+= Слушатели событий
 :page-aliases: listeners.adoc
 
-Существует несколько подходов к обработке событий процессов, таких как создание задачи, завершение операции и т.д.
+NOTE: Чтобы отправлять сообщения в приложении и письма о создании, назначении, выполнении или удалении задачи, используйте xref:bpm:bpmn/bpmn-user-task.adoc#notifications[уведомления] пользовательских задач. Для остальных случаев используйте слушатели, описанные на этой странице.
+
+Ваш код может реагировать на происходящее в процессе тремя способами:
+
+* <<element-listeners>>: слушатели выполнения и слушатели задач на элементах BPMN.
+* <<engine-events>>: слушатели событий движка — для всех процессов или для одного процесса.
+* <<spring-events-bpm>>: семь событий движка, которые дополнение BPM публикует как события приложения Spring.
+
+[[element-listeners]]
+== Слушатели на элементах BPMN
+
+Слушатели выполнения и слушатели задач — часть определения процесса. Их задают для элементов BPMN, и движок вызывает их на разных этапах жизненного цикла этих элементов.
 
 [[execution-listeners]]
-== Слушатели выполнения
+=== Слушатели выполнения
 
-Для отдельного узла процесса можно определить слушателя выполнения. Подробнее см. в https://www.flowable.com/open-source/docs/bpmn/ch07b-BPMN-Constructs#execution-listener[документации Flowable].
+Слушатели выполнения можно задать для элементов, у которых есть свойство *Execution listeners*, см. страницы элементов в разделе xref:bpm:bpmn/bpmn-elements.adoc[Справочник элементов].
 
-Моделер процессов предоставляет UI для настройки слушателей.
+На экране xref:bpm:menu-views/modeler-web.adoc[Modeler] в окне *Execution listener editor* есть следующие поля:
 
-В редакторе слушателя выполнения выпадающий список содержит классы, реализующие интерфейс `org.flowable.engine.delegate.ExecutionListener`.
+* *Event*: *start* — когда исполнение процесса доходит до элемента, *end* — когда оно покидает элемент, *take* — когда оно проходит по потоку операций (только для потоков операций).
+* *Type*:
+** *Java class*: класс, реализующий `org.flowable.engine.delegate.ExecutionListener` или `org.flowable.engine.delegate.JavaDelegate`. Выберите его в выпадающем списке *Class name*.
+** *Expression*: выражение, которое вычисляет движок, например вызов метода бина Spring.
+** *Delegate expression*: выражение, возвращающее бин Spring, например `+${myListener}+`. Выпадающий список содержит бины Spring, реализующие `ExecutionListener` или `JavaDelegate`. Можно также ввести другое выражение.
+* *Fields*: значения полей слушателя.
+
+Выпадающий список *Class name* содержит классы вашего приложения и дополнений Jmix, которые реализуют `ExecutionListener` или `JavaDelegate` напрямую, а не через суперкласс. Когда вы выбираете класс или бин в поле *Delegate expression*, редактор добавляет в раздел *Fields* поля класса типа `org.flowable.common.engine.api.delegate.Expression`, так что остается только ввести их значения. Движок инжектирует эти значения в поля при вызове слушателя, см. https://flowable.com/open-source/docs/bpmn/ch07b-BPMN-Constructs/#field-injection-on-execution-listeners[field injection^].
 
 [[task-listeners]]
-== Слушатели задач
+=== Слушатели задач
 
-В редакторе слушателя задачи выпадающий список содержит классы, реализующие интерфейс `org.flowable.engine.delegate.TaskListener`. Если класс содержит https://flowable.com/open-source/docs/bpmn/ch07b-BPMN-Constructs/#field-injection-on-execution-listeners[инжектированные поля^], они будут автоматически добавлены в раздел *Fields* редактора слушателя.
+Слушатель задачи вызывается при событиях пользовательской задачи: *create*, *assignment*, *complete* и *delete*. Слушатели задач есть только у пользовательских задач.
 
-== Глобальные слушатели событий
+Порядок событий, редактор слушателя задачи и XML-пример описаны в разделе xref:bpm:bpmn/bpmn-user-task.adoc#setting-task-listeners[Настройка слушателей задач].
 
-Второй подход – объявить глобальные слушатели событий, предоставляемые фреймворком Flowable, см. раздел https://flowable.com/open-source/docs/bpmn/ch03-Configuration/#event-handlers[Event handlers^] в документации Flowable. Слушатели можно определить в разделе *Event listeners* панели свойств проекта.
+[[engine-events]]
+== События движка
+
+Движок процессов рассылает типизированное событие для каждой своей операции, например `PROCESS_STARTED`, `ACTIVITY_STARTED`, `TASK_ASSIGNED`, `TIMER_FIRED`, `JOB_EXECUTION_FAILURE` или `VARIABLE_UPDATED`. У событий, связанных с сущностями движка, есть также тип сущности, например задача или экземпляр процесса. См. https://flowable.com/open-source/docs/bpmn/ch03-Configuration/#event-handlers[Event handlers^] в документации Flowable.
+
+Слушатель событий движка реализует `org.flowable.common.engine.api.delegate.event.FlowableEventListener`. Его метод `isFailOnException()` определяет, что происходит, если слушатель выбрасывает исключение: при `true` исключение приводит к ошибке операции движка, при `false` движок записывает исключение в лог и продолжает работу.
+
+[[engine-wide-event-listeners]]
+=== Глобальные слушатели событий движка
+
+Глобальный слушатель событий регистрируют в конфигурации движка процессов, см. xref:bpm:process-engine.adoc#process-engine-configuration[Настройка движка процессов]. Для семи событий, которые Jmix BPM публикует как <<spring-events-bpm,события Spring>>, проще написать обычный слушатель событий Spring: настраивать движок для него не нужно.
+
+[[process-event-listeners]]
+=== Слушатели событий процесса
+
+У процесса могут быть слушатели событий Flowable. Движок вызывает их только для событий этого определения процесса и его экземпляров, например `TASK_ASSIGNED` или `TIMER_FIRED`. См. https://flowable.com/open-source/docs/bpmn/ch03-Configuration/#adding-listeners-to-process-definitions[Adding listeners to process definitions^] в документации Flowable.
+
+На экране Modeler слушатели событий процесса добавляются в разделе *Event listeners* свойств процесса. В окне *Event listener editor* есть следующие поля:
+
+* *Type*:
+** *Java class*: класс, реализующий `org.flowable.common.engine.api.delegate.event.FlowableEventListener`.
+** *Delegate expression*: выражение, возвращающее бин Spring, который реализует `FlowableEventListener`.
+* *Entity type*: тип сущности, события которой получает слушатель, например *Task* или *Process instance*.
+* *Events*: типы событий движка, которые получает слушатель.
 
 [[spring-events-bpm]]
-== События Spring в BPM
+== События Spring в Jmix BPM
 
-Дополнение BPM также предоставляет набор событий приложения Spring. Публикуются следующие события:
+Дополнение BPM публикует семь событий движка как события приложения Spring из пакета `io.jmix.bpm.engine.events`. Их можно получать для всех процессов в методе бина Spring с аннотацией `@EventListener`, без настроек в самом процессе.
 
-* `UserTaskAssignedEvent`
-* `UserTaskCreatedEvent`
-* `UserTaskCompletedEvent`
-* `ActivityStartedEvent`
-* `ActivityCompletedEvent`
-* `ProcessStartedEvent`
-* `ProcessCompletedEvent`
+[cols="1,2", options="header"]
+|===
+|Событие Spring
+|Когда публикуется
 
-Ниже представлен пример слушателя, который отправляет уведомление по электронной почте каждый раз, когда пользовательская задача назначается пользователю:
+|`ProcessStartedEvent`
+|Запускается экземпляр процесса.
+
+|`ProcessCompletedEvent`
+|Завершается экземпляр процесса.
+
+|`ActivityStartedEvent`
+|Исполнение процесса доходит до действия.
+
+|`ActivityCompletedEvent`
+|Действие завершается.
+
+|`UserTaskCreatedEvent`
+|Создается пользовательская задача.
+
+|`UserTaskAssignedEvent`
+|Меняется исполнитель пользовательской задачи.
+
+|`UserTaskCompletedEvent`
+|Пользовательская задача завершается.
+|===
+
+Движок публикует эти события синхронно, в том же потоке, еще до того, как изменение процесса завершится. Слушатель выполняется от имени пользователя, чье действие изменило процесс, или без аутентифицированного пользователя, если процесс изменил таймер или асинхронное задание. Если слушатель выбрасывает исключение, движок записывает предупреждение в лог, процесс продолжается, а остальные слушатели этого события не вызываются.
+
+`UserTaskAssignedEvent` публикуется также при создании задачи с исполнителем и при снятии исполнителя с задачи.
+
+[[log-task-assignments]]
+=== Логирование назначений пользовательских задач
+
+Следующий слушатель записывает сообщение в лог каждый раз, когда меняется исполнитель пользовательской задачи:
 
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/listener/TaskAssignedNotificationSender.java[tags=event-listener-1;event-listener-2]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/listener/TaskAssignmentLogger.java[tags=event-listener-1;event-listener-2]
 ----
 
-<1> Аннотация `@EventListenter` указывает что метод является слушателем события.
-<2> Слушатель срабатывает всякий раз когда публикуется событие `UserTaskAssignedEvent`.
-<3> Загрузка экземпляра сущности `User` с указанным именем пользователя (username). Значение `username` содержит имя пользователя которому назначена задача, оно передается из события `UserTaskAssignedEvent`.
-<4> Событие `UserTaskAssignedEvent` содержит объект `Task` с информацией о пользовательской задаче.
-<5> Создание и отправка письма. Подробнее см. в разделе xref:email:index.adoc[].
+<1> Событие содержит объект `Task` с информацией о пользовательской задаче.
+<2> `getProcessDefinition()` возвращает определение процесса, к которому относится задача.
+<3> `getUsername()` возвращает имя пользователя нового исполнителя или `null`, если исполнитель с задачи снят.
 
-Если вам нужно получить в слушателе значение переменной процесса, то это можно сделать следующим образом:
+[[process-variable-in-event-listener]]
+=== Чтение переменной процесса в слушателе событий
+
+Чтобы получить в слушателе значение переменной процесса, передайте идентификатор исполнения задачи в `RuntimeService`:
 
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/listener/TaskAssignedNotificationSender2.java[tags=get-variable-1;get-variable-2]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/listener/TaskAssignmentVariableLogger.java[tags=get-variable-1;get-variable-2]
 ----
 
-По умолчанию слушатель срабатывает, когда в любом процессе назначается пользовательская задача. Если вы хотите отправлять уведомления только для конкретного определения процесса, вы можете проверить определение процесса в теле метода слушателя;
+[[filter-events-by-process-in-method]]
+=== Фильтрация событий по процессу в методе слушателя
+
+По умолчанию слушатель вызывается, когда пользовательская задача назначается в любом процессе. Чтобы обрабатывать события только конкретного определения процесса, проверьте ключ определения процесса в методе слушателя:
 
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/listener/TaskAssignedNotificationSender.java[tags=specific-process-1;specific-process-2]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/listener/TaskAssignmentLogger.java[tags=specific-process-1;specific-process-2]
 ----
 
-По умолчанию слушатель срабатывает, когда в любом процессе назначается пользовательская задача. Если вы хотите отправлять уведомления только для конкретного определения процесса, вы можете проверить определение процесса в теле метода слушателя;
+[[filter-events-by-process-with-spel]]
+=== Фильтрация событий по процессу с помощью условия SpEL
+
+Вместо проверки определения процесса в теле метода можно задать условие SpEL (Spring Expression Language) в аннотации `@EventListener`. Spring вызывает метод только для событий, которые удовлетворяют условию:
+
 [source,java,indent=0]
-
 ----
-include::example$/ex1/src/main/java/bpm/ex1/listener/TaskAssignedNotificationSender3.java[tags=spel-example-1;spel-example-2]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/listener/TaskAssignmentSpelLogger.java[tags=spel-example-1;spel-example-2]
 ----
