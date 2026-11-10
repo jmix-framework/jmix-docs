@@ -1,39 +1,96 @@
 = Flowable API
 
-Jmix BPM использует Flowable API, что обеспечивает легкое взаимодействие приложения Spring Boot с процессным движком.
+Jmix BPM использует движок процессов xref:bpm:introduction.adoc#flowable-bpm[Flowable]. Ваш код работает с процессами через Flowable API.
 
 [[flowable-api]]
-== Flowable API
+== Сервисы движка процессов
 
-https://www.flowable.com/open-source/docs/bpmn/ch04-API[Flowable API^] позволяет программно запускать экземпляры процессов, завершать задачи и выполнять различные запросы, например, получать список задач для пользователя или активные экземпляры определения процесса.
+Движок процессов предоставляет свой API в виде сервисов. В следующей таблице перечислены сервисы Flowable и указано, какие из них использует Jmix BPM. Подробнее о сервисах Flowable см. в разделе https://www.flowable.com/open-source/docs/bpmn/ch04-API#the-process-engine-api-and-services[The Process Engine API and services^] документации Flowable.
 
-Назначение каждого сервиса описано в разделе https://www.flowable.com/open-source/docs/bpmn/ch04-API#the-process-engine-api-and-services[The Process Engine API and services^] документации Flowable.
-В Jmix BPM:
+[cols="1,2,2", options="header"]
+|===
+|Сервис Flowable
+|Назначение
+|Используется в Jmix BPM
 
-* Сервис задач движка — `BpmTaskService`, который расширяет `TaskService` из Flowable. См. <<using-bpm-task-service,пример>> ниже.
-* `FormService` и `IdentityService` не используются.
-* `ProcessMigrationService` переносит экземпляры процессов на другую версию определения процесса. Jmix BPM использует его для xref:bpm:instance-migration.adoc[миграции экземпляров процессов].
+|`RepositoryService`
+|Развертывает процессы, ищет определения процессов, приостанавливает и активирует их.
+|Да. См. <<process-definitions>>.
 
-Доступ к сервисам Flowable можно получить одним из двух способов:
+|`RuntimeService`
+|Запускает экземпляры процессов, читает и изменяет переменные процесса, отправляет сообщения и сигналы.
+|Да. См. <<starting-process-programmatically>>.
 
-* Используя `ProcessEngines`:
-+
+|`TaskService`
+|Ищет, забирает, назначает и завершает пользовательские задачи.
+|Да, как `BpmTaskService`, который расширяет `TaskService`.
+
+|`HistoryService`
+|Возвращает данные выполняющихся и завершенных экземпляров процессов, задач и переменных.
+|Да. См. xref:bpm:history.adoc[].
+
+|`ManagementService`
+|Ищет и запускает задания, например таймеры и асинхронные продолжения.
+|Да. См. xref:bpm:job-executor.adoc[].
+
+|`ProcessMigrationService`
+|Переносит экземпляры процессов на другую версию определения процесса.
+|Да, для xref:bpm:instance-migration.adoc[миграции экземпляров процессов].
+
+|`DynamicBpmnService`
+|Изменяет свойства развернутого определения процесса без нового развертывания.
+|Нет.
+
+|`FormService`
+|Работает со стартовыми формами и формами задач Flowable.
+|Нет. В Jmix BPM есть собственные xref:bpm:forms.adoc[процессные формы].
+
+|`IdentityService`
+|Управляет пользователями и группами Flowable.
+|Нет. Jmix BPM берет пользователей из приложения, а группы пользователей — с экрана xref:bpm:menu-views/user-groups.adoc[User Groups].
+|===
+
+Собственные сервисы Jmix BPM находятся в пакете `io.jmix.bpm.service`:
+
+[cols="1,4", options="header"]
+|===
+|Сервис Jmix BPM
+|Назначение
+
+|`BpmTaskService`
+|Сервис задач движка. Расширяет `TaskService` методом `completeTaskWithOutcome()`. См. <<using-bpm-task-service>>.
+
+|`UserGroupService`
+|Возвращает все группы пользователей, группы пользователя и пользователей группы.
+
+|`BpmExpressionEvaluatorService`
+|Вычисляет выражение для исполнения процесса или с заданными переменными.
+
+|`BpmModelService`
+|Возвращает свойства расширения элемента BPMN в определении процесса. См. xref:bpm:bpmn/bpmn-elements.adoc#extension-properties[Свойства расширения].
+
+|`SendEmailService`
+|Отправляет письмо. Его использует xref:bpm:bpmn/jmix-email-task.adoc[задача отправки электронной почты]. Доступен, если в проекте есть дополнение Email.
+|===
+
+Сервисы — это бины Spring, поэтому их можно инжектировать в ваши бины:
+
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/screen/customer/CustomerEdit.java[tags=services]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/OrderApprovalService.java[tags=bean;runtime-service]
 ----
-+
-* Инжектируя сервисы в бины, поскольку они зарегистрированы как Spring-бины:
-+
+
+Вне бинов Spring сервисы можно получить из движка процессов:
+
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/service/MyCustomBean.java[tags=bean;runtime-service]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/ProcessEngineAccess.java[tags=services]
 ----
 
 [[flowable-dmn-api]]
 == Flowable DMN API
 
-См. https://www.flowable.com/open-source/docs/dmn/ch03-API
+API движка DMN описан в разделе https://www.flowable.com/open-source/docs/dmn/ch03-API[DMN API^] документации Flowable.
 
 [[examples]]
 == Примеры
@@ -41,116 +98,98 @@ include::example$/ex1/src/main/java/bpm/ex1/service/MyCustomBean.java[tags=bean;
 [[starting-process-programmatically]]
 === Программный запуск процесса
 
-В приведенном ниже примере процесс запускается программно из обычного редактора сущностей с помощью `RuntimeService`:
+Когда пользователь нажимает *Start process*, следующий экран деталей сохраняет заказ и запускает для него процесс согласования:
 
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/screen/customer/CustomerEdit.java[tags=runtime-service;commit]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/view/order/OrderDetailView.java[tags=run-process]
 ----
-<1> Метод размещает редактируемую сущность в переменной процесса `customer`.
-<2> Имя клиента помещается в переменную процесса с типом String.
-<3> Вызов `RuntimeService` для запуска нового экземляра процесса, где:
-** `new-customer` – ключ процесса
-** `params` – аргументы процесса (экземляр сущности и имя клиента)
-
+<1> Запускает процесс после сохранения заказа. Переменная процесса `order` хранит только идентификатор сущности, и процесс загружает заказ по этому идентификатору.
+<2> Помещает заказ в переменную процесса `order`.
+<3> `order-approval` — ключ определения процесса.
+<4> Номер заказа становится xref:bpm:bpm-concepts.adoc#business-key[бизнес-ключом] экземпляра процесса.
 
 [[getting-list-of-user-tasks]]
 === Получение списка пользовательских задач
 
-Рассмотрим пример получения списка активных задач, назначенных аутентифицированному пользователю:
+Следующий метод возвращает активные задачи процесса согласования заказа, назначенные текущему пользователю:
 
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/service/MyCustomBean.java[tags=task-service;current-authentication;get-tasks]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/OrderApprovalService.java[tags=task-service;current-authentication;get-tasks]
 ----
-<1> Метод формирует запрос для получения задач.
-<2> Запрос фильтруется, чтобы включать задачи относящиеся к определению процесс с ключом `approval`.
-<3> Запрос фильтруется, чтобы включать задачи, назначенные текущему пользователю.
+<1> Создает объект `TaskQuery` — запрос к задачам движка.
+<2> Выбирает задачи процесса `order-approval`.
+<3> Выбирает задачи, назначенные текущему пользователю.
 
 [[getting-list-of-process-instances]]
 === Получение списка экземпляров процесса
 
-В примере ниже показано получение списка экземпляров процесса с ключом `approval`, относящегося к указанной сущности `Order`:
+Следующий метод возвращает активные экземпляры процесса согласования для заданного заказа. Он находит их по бизнес-ключу, который задает <<starting-process-programmatically,экран деталей выше>>:
 
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/service/MyCustomBean.java[tags=runtime-service;get-instances]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/OrderApprovalService.java[tags=runtime-service;get-instances]
 ----
-<1> Метод формирует запрос для получения экземпляров процесса.
-<2> Запрос фильтруется, чтобы включать только экземпляры процессов, относящиеся к определению процесса с ключом `approval`.
-<3> Запрос фильтруется, чтобы включать экземпляры процессов с укзанной переменной `orderId`.
+<1> Создает объект `ProcessInstanceQuery` — запрос к экземплярам процессов.
+<2> Выбирает экземпляры процесса `order-approval`.
+<3> Выбирает экземпляры, у которых бизнес-ключ равен номеру заказа.
+
+Чтобы найти экземпляры процесса по переменной процесса, используйте `variableValueEquals()` вместо `processInstanceBusinessKey()`.
 
 [[using-bpm-task-service]]
 === Использование BpmTaskService
 
-`BpmTaskService` расширяет `TaskService` и добавляет метод для выполнения задач с исходом
+`BpmTaskService` расширяет `TaskService` методом `completeTaskWithOutcome()`, который завершает пользовательскую задачу с результатом. Шлюзы могут направлять процесс в зависимости от результата, см. xref:bpm:bpmn/bpmn-gateways.adoc#user-task-outcomes[Результаты пользовательской задачи].
+
+Следующий метод завершает задачу согласования заказа с результатом `approve`:
 
 [source,java,indent=0]
 ----
-void completeTaskWithOutcome(String taskId, String outcomeId, Map<String, Object> processVariables);
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/OrderApprovalService.java[tags=bpm-task-service;complete-task]
 ----
+<1> `completeTaskWithOutcome()` добавляет результат в этот `Map`, поэтому не передавайте неизменяемый `Map`, например `Map.of()`.
+<2> `approve` — идентификатор результата.
 
-Вы можете внедрить сервис в свой бин Spring:
+[[process-definitions]]
+=== Работа с определениями процессов через API
+
+`RepositoryService` развертывает определения процессов и управляет ими.
+
+Следующий метод развертывает файл BPMN из classpath:
 
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/screen/customer/CustomerEdit.java[tags=inject-service]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/ProcessDefinitionService.java[tags=deploy]
 ----
 
-Либо использовать класс `ProcessEngines`:
+Каждое развертывание создает новую версию определения процесса. Следующий метод находит последнюю версию по ключу определения процесса:
 
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/screen/customer/CustomerEdit.java[tags=get-service]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/ProcessDefinitionService.java[tags=find-definition]
 ----
 
-=== Взаимодействие с определениями процессов
+Приостановленное определение процесса нельзя использовать для запуска новых экземпляров. Следующие методы приостанавливают определение процесса и снова активируют его:
 
-Flowable предоставляет богатый API для взаимодействия с определениями процессов:
-
-. *Развертывание*: Определения процессов обычно разворачиваются как часть единицы развертывания, которая может включать несколько определений и связанные ресурсы.
-+
-[source,java]
+[source,java,indent=0]
 ----
-Deployment deployment = repositoryService.createDeployment()
-                        .addClasspathResource("my-process.bpmn20.xml")
-                        .deploy();
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/ProcessDefinitionService.java[tags=suspend]
 ----
 
-. *Запросы*: RepositoryService позволяет выполнять запросы к определениям процессов на основе различных критериев:
-+
-[source,java]
-----
-ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery()
-                                     .processDefinitionId("myProcessDefinitionId")
-                                     .singleResult();
-----
+Когда вы развертываете файл BPMN с данными диаграммы, движок также создает изображение диаграммы процесса. Следующий метод возвращает это изображение:
 
-. *Приостановка и Активация*: Определения процессов могут быть приостановлены или активированы, что контролирует, могут ли новые экземпляры процессов быть запущены на основе данного определения:
-+
-[source,java]
+[source,java,indent=0]
 ----
-repositoryService.suspendProcessDefinitionById("myProcessDefinitionId");
-----
-
-. *Генерация диаграмм*: Flowable может генерировать диаграммы процессов для развернутых определений процессов:
-+
-[source,java]
-.filename.java
-----
-InputStream diagramStream = repositoryService.getProcessDiagram(processDefinition.getId());
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/ProcessDefinitionService.java[tags=diagram]
 ----
 
 [[business-key]]
 === Установка и обновление бизнес-ключа
 
-//todo - BK in starting process
+Чтобы задать бизнес-ключ экземпляра процесса, передайте его в `startProcessInstanceByKey()`, как это делает <<starting-process-programmatically,экран деталей выше>>. Чтобы изменить его позже, вызовите метод `updateBusinessKey()` сервиса `RuntimeService`:
 
-Бизнес-ключ может быть обновлен программно через API:
-
-[source,java]
+[source,java,indent=0]
 ----
-runtimeService.updateBusinessKey("processInstanceId", "businessKey");
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/OrderApprovalService.java[tags=update-business-key]
 ----
-
-
