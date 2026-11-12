@@ -13,7 +13,7 @@
 В BPMN у задачи может быть только один исполнитель.
 Когда говорят «задача назначена группе»,
 имеют в виду список *потенциальных исполнителей*, а не объект *UserGroup*.
-Один из них должен стать фактическим исполнителем, xref:bpmn/bpmn-user-task.adoc#claiming-group-tasks[забрав] задачу.
+Один из них должен стать исполнителем, xref:bpmn/bpmn-user-task.adoc#claiming-group-tasks[забрав задачу].
 ====
 
 [[graphical-notation]]
@@ -109,23 +109,12 @@ NOTE: Срок выполнения сам по себе не запускает
 [[accessing-due-date-programmatically]]
 === Работа со сроком выполнения из кода
 
-Параметром _due date_ можно управлять с помощью методов класса `Task`:
+Срок выполнения задачи можно изменить из кода, например когда исполнитель просит больше времени. Следующий метод переносит срок выполнения на заданное время:
 
-[source,java]
+[source,java,indent=0]
 ----
-Task task = taskService.createTaskQuery()
-                .taskId("taskId").singleResult(); <1>
-task.getDueDate(); <2>
-task.setDueDate(null); <3>
-taskService.saveTask(task); <4>
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/UserTaskService.java[tags=due-date]
 ----
-<1> получение задачи по id
-<2> получение текущего срока выполнения
-<3> установка нового срока выполнения, равного `null`
-<4> сохранение объекта задачи
-
-Так можно динамически менять сроки выполнения в зависимости от бизнес-логики.
-Например, исполнитель может попросить дополнительное время на выполнение задачи.
 
 [[using-business-calendar]]
 === Использование бизнес-календаря
@@ -266,30 +255,46 @@ include::example$/ex1/src/main/resources/application.properties[tags=name]
 
 image::bpmn-user-task/selecting-user-provider.png[,460]
 
-Класс поставщика пользователей должен реализовать один или несколько методов, возвращающих `String`.
-Метод получает значения параметров, заданные в моделере, и возвращает имя пользователя, который становится исполнителем задачи.
+Класс поставщика пользователей должен содержать один или несколько методов, которые возвращают `String`.
+Метод получает параметры, заданные в моделере, и возвращает имя пользователя, который станет исполнителем задачи.
+Чтобы передать в параметр значение переменной процесса, введите имя переменной и установите флажок *Is variable*, см. xref:bpmn/bpmn-service-task.adoc#spring-bean-service-task[Spring Bean].
+Без флажка метод получит имя переменной как обычную строку.
 
-*XML-представление*
+Поставщик пользователей — это бин Spring с аннотацией `@UserProvider`. У аннотации два атрибута:
 
-Пользовательская задача с исполнителем, назначенным через поставщика пользователей:
-[source,xml]
-----
-<userTask id="user-task" name="User task" jmix:assigneeSource="userProvider" jmix:assigneeValue="smpl_MyUserProvider">
-  <extensionElements>
-    <jmix:springBean beanName="smpl_MyUserProvider" methodName="getUser" />
-  </extensionElements>
-</userTask>
-----
+* `value` — имя бина.
+* `description` — необязательный текст, который Modeler показывает в скобках после имени бина в списке поставщиков пользователей.
 
-Класс поставщика пользователей — это обычный бин Spring с аннотацией `@UserProvider`.
-Вот пример поставщика пользователей, который читает переменную процесса с адресом электронной почты пользователя и находит пользователя в базе данных.
+Следующий поставщик пользователей находит пользователя по адресу электронной почты:
 
 [source,java,indent=0]
 ----
-include::example$/ex1/src/main/java/bpm/ex1/service/MyUserProvider.java[tags=user-provider]
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/provider/UserByEmailProvider.java[tags=user-provider]
 ----
-В классе `UserProvider` можно реализовать любые бизнес-правила.
-Например, выбрать наименее загруженного пользователя из роли или отдела, выбрать следующего по очереди или хотя бы случайного пользователя из группы.
+<1> xref:data-access:data-manager.adoc#security[`UnconstrainedDataManager`] не проверяет права доступа. Метод выполняется от имени пользователя, чье действие перевело процесс к этой задаче. Если процесс перевел таймер или асинхронное задание, аутентифицированного пользователя нет.
+
+Если пользователя с таким адресом нет, `one()` выбрасывает исключение. Тогда завершается ошибкой действие, которое перевело процесс к этой задаче, например запуск процесса или завершение предыдущей задачи.
+
+Поставщик может выбирать исполнителя по любым правилам, например наименее загруженного сотрудника отдела, следующего по очереди или случайного участника группы.
+
+*XML-представление*
+
+Пользовательская задача, исполнителя которой назначает этот поставщик. Параметр `email` получает значение переменной процесса `customerEmail`:
+
+[source,xml]
+----
+<userTask id="user-task" name="User task"
+    flowable:assignee="${UserByEmailProvider.getUserByEmail(customerEmail)}"
+    jmix:assigneeSource="userProvider"
+    jmix:assigneeValue="UserByEmailProvider">
+  <extensionElements>
+    <jmix:springBean beanName="UserByEmailProvider" methodName="getUserByEmail">
+      <jmix:methodParam name="email" type="java.lang.String"
+          isVariable="true">customerEmail</jmix:methodParam>
+    </jmix:springBean>
+  </extensionElements>
+</userTask>
+----
 
 [[assigning-task-by-lane]]
 === Назначение задач по полосе
@@ -335,36 +340,27 @@ include::partial$element-properties.adoc[tag=documentation]
 [[assigning-task-programmaticaly]]
 === Назначение задачи из кода
 
-Чтобы задать _исполнителя_ задачи из кода, используйте метод `setAssignee` сервиса `TaskService`. Пример:
+Чтобы задать _исполнителя_ задачи из кода, вызовите метод `setAssignee()` сервиса `TaskService` с именем пользователя:
 
-[source,java]
+[source,java,indent=0]
 ----
-Task task = taskService.createTaskQuery()
-                       .taskId("taskId")
-                       .singleResult(); <1>
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/UserTaskService.java[tags=set-assignee]
+----
 
-taskService.setAssignee(task.getId(), "jane"); <2>
-----
-<1> получение объекта задачи через Query API
-<2> назначение исполнителя по имени пользователя
+Чтобы получить задачи, назначенные пользователю, запросите их по имени пользователя:
 
-Задачи, назначенные определенному пользователю, можно получить через `TaskService` так:
-
-[source,java]
+[source,java,indent=0]
 ----
-List<Task> tasks = taskService.createTaskQuery()
-    .taskAssignee("jane") <1>
-    .list();
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/UserTaskService.java[tags=assigned-tasks]
 ----
-<1> имя пользователя
 
 [[task-candidate-users-and-groups]]
 == Пользователи-кандидаты и группы-кандидаты задачи
 
 *Кандидаты* — это пользователи или группы, которые могут забрать задачу и выполнить ее.
 Если у задачи несколько кандидатов, задача появляется в списках задач всех кандидатов.
-Первый кандидат, который забирает задачу, становится _исполнителем_ и может выполнить задачу.
-После этого задача перестает быть видна другим кандидатам.
+Первый кандидат, который забирает задачу, становится _исполнителем_ и может ее выполнить.
+После этого другие кандидаты ее больше не видят.
 
 [NOTE]
 ====
@@ -399,12 +395,13 @@ image::bpmn-user-task/my-tasks-claimed-task.png[,300]
 [[claiming-task-programmatically]]
 === Как забрать задачу из кода
 
-Через API задачу можно забрать от имени указанного пользователя:
+Чтобы назначить задачу на текущего пользователя, вызовите метод `claim()` сервиса `TaskService`:
 
-[source,java]
+[source,java,indent=0]
 ----
-taskService.claim("taskId", "userId");
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/UserTaskService.java[tags=claim]
 ----
+<1> Выбрасывает `FlowableTaskAlreadyClaimedException`, если задача уже назначена другому пользователю.
 
 [[setting-candidates-in-web]]
 === Задание кандидатов в моделере
@@ -437,31 +434,13 @@ image::bpmn-user-task/selecting-user-group-provider.png[,450]
 Он позволяет выбрать один из ранее созданных бинов Java с аннотацией `@UserGroupListProvider`.
 Этот бин должен реализовать один или несколько методов, которые возвращают `List<String>` с кодами групп пользователей.
 
-У аннотации `@UserGroupListProvider` два атрибута:
+У аннотации `@UserGroupListProvider` те же атрибуты `value` и `description`, что и у <<assign-task-by-user-provider,`@UserProvider`>>.
 
-* *value* — имя, которое отображается в моделере.
-* *description* — необязательное пояснение назначения метода.
+Следующий поставщик возвращает коды всех групп пользователей:
 
-Пример:
-
-[source,java]
+[source,java,indent=0]
 ----
-@UserGroupListProvider(value="allGroups",
-                       description = "Returns a list of all groups")
-public class MyGroupListProvider {
-
-    @Autowired
-    private UserGroupService userGroupService;
-
-    public List<String> getAllUserGroups() {
-        List<UserGroup> allUserGroups = userGroupService.getAllUserGroups();
-        if (!allUserGroups.isEmpty()) {
-            return allUserGroups.stream().map(UserGroup::getCode).toList();
-        } else {
-            return Collections.emptyList();
-        }
-    }
-}
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/provider/AllUserGroupsProvider.java[tags=user-group-list-provider]
 ----
 
 Подробнее см. в разделе xref:bpm:menu-views/user-groups.adoc[User groups].
@@ -482,8 +461,8 @@ image::bpmn-user-task/candidate-groups-expression.png[,350]
 
 image::bpmn-user-task/candidate-users-options.png[,350]
 
-* *User groups* — выбор имен пользователей из списка.
-* *User groups provider* — выбор специального Java-класса, который возвращает список имен пользователей.
+* *Users* — выбор имен пользователей из списка.
+* *Users provider* — выбор специального Java-класса, который возвращает список имен пользователей.
 * *Expression* — получение списка имен пользователей из выражения.
 
 [[user-list-provider]]
@@ -494,29 +473,11 @@ image::bpmn-user-task/candidate-users-options.png[,350]
 
 image::bpmn-user-task/candidate-user-list-provider.png[,450]
 
-Пример:
+Следующий поставщик возвращает имена всех активных пользователей. Он использует `UnconstrainedDataManager` по той же причине, что и <<assign-task-by-user-provider,поставщик пользователей>>:
 
-[source,java]
+[source,java,indent=0]
 ----
-@UserListProvider(value = "smpl_UserListProviderDemo",
-                  description = "Get all users")
-public class UserListProviderDemo {
-
-    @Autowired
-    private DataManager dataManager;
-    @Autowired
-    private SystemAuthenticator authenticator;
-
-    public List<String> getAllUsers() {
-        authenticator.begin();
-        try {
-            List<User> users = dataManager.load(User.class).all().list();
-            return users.stream().map(User::getUsername).toList();
-        } finally {
-            authenticator.end();
-        }
-    }
-}
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/provider/ActiveUsersProvider.java[tags=user-list-provider]
 ----
 
 [[candidate-users-by-expression]]
