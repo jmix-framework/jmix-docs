@@ -165,45 +165,26 @@ NOTE: Jmix BPM поддерживает не все события BPMN 2.0. С�
 
 ==== Запрос подписок на события
 
-Можно запросить существующие подписки на события, чтобы увидеть, какие процессы ждут определенных событий. Например:
+Чтобы увидеть, какие экземпляры процессов ждут сообщения, запросите подписки на события. Следующий метод возвращает подписки на сообщение:
 
-[source,java]
+[source,java,indent=0]
 ----
-List<EventSubscription> messageSubscriptions = runtimeService.createEventSubscriptionQuery()
-    .eventType("message")
-    .list();
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/ProcessEventService.java[tags=runtime-service;message-subscriptions]
 ----
+<1> Тип события: `message`, `signal` или `compensate`. Движок хранит подписки `compensate` для завершенных действий, у которых есть обработчик компенсации.
+<2> Имя сообщения, а не id определения сообщения.
 
-==== Получение подписок на события
+Для таймеров подписки не создаются: движок хранит их как задания таймеров. Следующий метод возвращает задания таймеров экземпляра процесса:
 
-Список подписок можно получить через API `RuntimeService`.
-Например, подписки на сигналы:
-
-[source,java]
+[source,java,indent=0]
 ----
-// Query for all signal event subscriptions
-List<EventSubscription> signalSubscriptions = runtimeService.createEventSubscriptionQuery()
-    .eventType("signal")
-    .list();
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/ProcessEventService.java[tags=management-service;timer-jobs]
 ----
-
-Для подписок на сообщения используйте `"message"`. Движок также хранит подписки `"compensate"` для завершенных действий, у которых есть обработчик компенсации.
-
-Для таймеров используйте `ManagementService`:
-
-[source,java]
-----
-List<Job> timerJobs = managementService.createTimerJobQuery().list();
-----
+<1> `Job.getDuedate()` возвращает время срабатывания таймера.
 
 ==== Срабатывание подписок на события
 
-Подписку на событие можно активировать, когда происходит соответствующее событие. Например, чтобы активировать событие сообщения:
-
-[source,java]
-----
-runtimeService.messageEventReceived("orderPlaced", executionId, processVariables);
-----
+Как доставить сообщение или сгенерировать сигнал из кода, см. <<sending-messages>> и <<throwing-signals>>.
 
 ==== Обработка событий слушателями
 
@@ -432,13 +413,9 @@ Jmix BPM не поддерживает промежуточные генерир
 * `startProcessInstanceByMessage(messageName)` запускает экземпляр процесса на начальном событии сообщения. Если ни у одного развернутого процесса нет начального события для этого сообщения, вызов завершается ошибкой `no subscription to message with name ... found`. Сообщение может запускать только один процесс: развертывание другого процесса с начальным событием для того же сообщения завершается ошибкой `there already is a message event subscription for the message with name ...`.
 * `messageEventReceived(messageName, executionId)` доставляет сообщение исполнению, которое его ждет. Если исполнение не ждет этого сообщения, вызов завершается ошибкой `does not have a subscription to a message event with name ...`. Найдите исполнение по имени сообщения:
 +
-[source,java]
+[source,java,indent=0]
 ----
-Execution execution = runtimeService.createExecutionQuery()
-        .processInstanceId(processInstanceId)
-        .messageEventSubscriptionName("Payment received")
-        .singleResult();
-runtimeService.messageEventReceived("Payment received", execution.getId());
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/ProcessEventService.java[tags=send-message]
 ----
 
 У обоих методов есть варианты, которые также передают переменные процесса. После сообщения процесс выполняется в транзакции вызова до следующего состояния ожидания. Если следующий шаг выбрасывает исключение, вызов завершается ошибкой, а процесс остается на событии. См. https://www.flowable.com/open-source/docs/bpmn/ch07b-BPMN-Constructs#throwing-a-message-event[Throwing a Message Event^] в документации Flowable.
@@ -523,9 +500,9 @@ Jmix BPM не поддерживает конечные события сигн�
 
 Ваш код генерирует сигнал через `RuntimeService` и передает имя сигнала, а не id:
 
-[source,java]
+[source,java,indent=0]
 ----
-runtimeService.signalEventReceived("Shop closed");
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/ProcessEventService.java[tags=throw-signal]
 ----
 
 Движок доставляет сигнал в транзакции кода или экземпляра процесса, который его генерирует. Если перехватывающий экземпляр процесса завершается исключением, генерирующая сторона тоже завершается ошибкой и ее транзакция откатывается. Чтобы доставлять сигнал асинхронно, задайте `flowable:async="true"` в элементе `signalEventDefinition` генерирующего события в XML. Свойство *Asynchronous* делает асинхронным только само событие. См. https://www.flowable.com/open-source/docs/bpmn/ch07b-BPMN-Constructs#throwing-a-signal-event[Throwing a Signal Event^] в документации Flowable.
@@ -941,29 +918,24 @@ image::bpmn-events/jmix-events.png[]
 [[message-throwing-event-workaround]]
 === Генерирующее событие сообщения
 
-Во-первых, везде, где возможно, используйте _сигналы_ вместо _сообщений_. В большинстве случаев эти типы событий взаимозаменяемы.
-
-image::bpmn-events/signal-instead-of-message.png[,270]
-
-Во-вторых, используйте сервисную задачу с вызовом API.
+Чтобы отправить сообщение из процесса, используйте сервисную задачу, которая вызывает `RuntimeService`. Чтобы заменить конечное событие сообщения, добавьте пустое конечное событие после сервисной задачи.
 
 image::bpmn-events/throw-message-workaround-1.png[,350]
 
-Сервисную задачу можно реализовать как бин Spring, например:
+Следующий бин доставляет сообщение экземпляру процесса с заданным бизнес-ключом:
 
-[source,java]
+[source,java,indent=0]
 ----
-@Component(value = "smpl_MyService")
-public class MyService {
-
-    @Autowired
-    private RuntimeService runtimeService;
-
-    public void sendMessage(String messageName, String executionId) {
-        runtimeService.messageEventReceived(messageName, executionId);
-    }
-}
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/MessageSender.java[tags=message-sender]
 ----
+<1> `true` включает в результат дочерние исполнения экземпляра, в том числе исполнение, которое ждет на перехватывающем событии. Без этого параметра запрос находит только сами экземпляры процессов.
+<2> Оставляет только исполнение, которое ждет это сообщение.
+
+Вызовите бин из сервисной задачи с помощью выражения, например `$\{MessageSender.sendMessage('Payment received', orderNumber)\}`. Принимающий процесс продолжит работу в транзакции сервисной задачи, см. <<sending-messages>>.
+
+Сообщение получает один экземпляр процесса, а сигнал — все экземпляры, которые его ждут. Поэтому генерирующее событие сигнала может заменить сообщение, только если реагировать должны все ожидающие экземпляры. Принимающий процесс в этом случае должен ждать сигнал вместо сообщения.
+
+image::bpmn-events/signal-instead-of-message.png[,270]
 
 
 [[signal-throwing-end-event-workaround]]
