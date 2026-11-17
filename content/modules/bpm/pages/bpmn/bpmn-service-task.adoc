@@ -153,19 +153,12 @@ include::partial$element-properties.adoc[tag=documentation]
 Есть встроенная переменная процесса `execution` типа `DelegateExecution`, которую можно использовать как параметр метода бина Spring.
 Создайте такой метод, например:
 
-[source, java]
+[source,java,indent=0]
 ----
-@Component("MyProcessBean")
-public class MyProcessBean {
-
-    public void mySampleMethod(DelegateExecution execution) { <1>
-        String currentActivityId = execution.getCurrentActivityId();
-        Set<String> variableNames = execution.getVariableNames();
-        // etc.
-    }
-}
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/MyProcessBean.java[tags=bean]
 ----
-<1> параметр `execution`
+<1> Параметр `execution` получает текущее исполнение.
+<2> Читает контекст процесса: текущее действие и имена переменных процесса.
 
 Затем укажите этот метод в сервисной задаче:
 
@@ -182,15 +175,9 @@ image::bpmn-service-task/create-java-delegate.png[,460]
 
 Например, реализуем класс, который создает переменную процесса со случайным значением:
 
-[source,java]
+[source,java,indent=0]
 ----
-public class RandomIndexJavaDelegate implements JavaDelegate {
-    @Override
-    public void execute(DelegateExecution execution) {
-        long randomIndex = new Random().nextLong(100L);
-        execution.setVariable("randomIndex", randomIndex);
-    }
-}
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/RandomIndexJavaDelegate.java[tags=delegate]
 ----
 
 .*XML-представление*
@@ -201,7 +188,7 @@ public class RandomIndexJavaDelegate implements JavaDelegate {
 [source,xml]
 ----
 <serviceTask id="Activity_java_delegate" name="Java delegate"
-    flowable:class="com.company.jmixbpmtraining.delegate.RandomIndexJavaDelegate" <1>
+    flowable:class="com.company.bpmex1.app.RandomIndexJavaDelegate" <1>
     jmix:taskType="javaDelegateClass"> <2>
   <extensionElements />
 </serviceTask>
@@ -238,22 +225,16 @@ image::bpmn-service-task/java-delegate-instantiating.png[,600,role=light-backgro
 Чтобы использовать классы-делегаты в выражениях-делегатах, добавьте к ним аннотацию `@Component`, как к бину Spring.
 В этом случае класс сочетает возможности обоих типов — _бина Spring_ и класса _Java Delegate_:
 
-[source,java]
+[source,java,indent=0]
 ----
-@Component
-public class MyDelegateExpression implements JavaDelegate {
-    // Class fields and injections
-    @Override
-    public void execute(DelegateExecution execution) {
-    // Required logic
-    }
-}
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/MyDelegateExpression.java[tags=delegate]
 ----
+<1> Выражение-делегат ссылается на бин по этому имени: `$\{MyDelegateExpression\}`.
+<2> Spring инжектирует зависимости, как в любой другой бин.
+<3> Параметр `execution` дает доступ к контексту процесса.
 
 В результате из этого класса доступны контекст Spring и контекст процесса.
-Чтобы вызвать его, используйте тип задачи _Delegate expression_. Например:
-
-image::bpmn-service-task/delegate-expression.png[,473]
+Чтобы вызвать его, выберите *Delegate expression* в поле *Task type* и введите выражение `$\{MyDelegateExpression\}`.
 
 .*XML-представление*
 
@@ -343,26 +324,20 @@ image::bpmn-service-task/fail-retry-property.png[,460]
 [[field-injections]]
 === Инжектирование полей
 
-*Инжектирование полей* (field injections) — механизм Flowable для передачи параметров в класс Java Delegate в виде фиксированных строковых значений или выражений, которые разрешаются в строки.
+*Инжектирование полей* (field injection) — механизм Flowable, который передает в поля класса Java Delegate фиксированные строки или результаты выражений.
 
 Инжектируемое поле всегда должно иметь тип `org.flowable.common.engine.api.delegate.Expression`.
 Когда инжектированное выражение разрешено, его можно привести к нужному целевому типу.
 
-[WARNING]
-====
-Через _инжектирование полей_ нельзя передавать сущности или другие объекты. Фактически выражение разрешается в тип `String`.
-Если строковое значение можно привести к вашему типу, все в порядке.
-Иначе возникнет ошибка.
-====
+Строковое значение передается как `String`. Вместо выражения передается его результат, который может быть любого типа: `$\{3\}` дает `Long`, а `$\{order\}` — значение переменной процесса `order`, например сущность.
 
 Как инжектировать поля:
 
 . Определите поля в классе-делегате:
 +
-[source,java]
+[source,java,indent=0]
 ----
-private Expression messageField;
-private Expression quantityField;
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/UpperCaseJavaDelegate.java[tags=fields]
 ----
 . Выберите сервисную задачу и создайте поля с теми же именами, что и в коде. Значениями полей могут быть выражения или строки.
 +
@@ -370,18 +345,19 @@ image::bpmn-service-task/field-injection-properties.png[,473]
 +
 [TIP]
 ====
-Если нужно передать числовые значения, используйте выражение, как показано выше, например `$\{3\}`.
-Если написать просто _3_, это будет интерпретировано как объект `String` `"3"`, который нельзя привести к типу `Integer`.
+Чтобы передать число, используйте выражение, например `$\{3\}`.
+Просто `3` передается как строка `"3"`, которую нельзя привести к числу.
 ====
 
-. Во время выполнения движок процессов разрешает выражения и передает получившиеся строки в класс-делегат.
-. В классе Java Delegate должен быть код, который получает значения из полей и приводит их к нужным типам:
+. Во время выполнения делегат вызывает `getValue(execution)` у поля. Движок вычисляет выражение для текущего исполнения и возвращает результат.
+. В классе-делегате получите значения из полей и приведите их к нужным типам:
 +
-[source,java]
+[source,java,indent=0]
 ----
-String message = (String) messageField.getValue(execution);
-Integer quantity = (Integer) quantityField.getValue(execution);
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/UpperCaseJavaDelegate.java[tags=get-values]
 ----
++
+<1> Целое число в выражении дает `Long`, поэтому пример преобразует значение через `Number`, а не приводит его к `Integer`.
 
 [[field-injection-thread-safety]]
 ==== Инжектирование полей и потокобезопасность
@@ -418,22 +394,10 @@ Integer quantity = (Integer) quantityField.getValue(execution);
 
 *Пример*
 
-[source,java]
+Следующий делегат записывает в лог сообщение в верхнем регистре столько раз, сколько указано в поле `quantityField`:
+
+[source,java,indent=0]
 ----
-public class UpperCaseJavaDelegate implements JavaDelegate {
-
-    private Expression messageField;
-    private Expression quantityField;
-    @Override
-    public void execute(DelegateExecution execution) {
-
-        String message = (String) messageField.getValue(execution);
-        Integer quantity = (Integer) quantityField.getValue(execution);
-
-        String upperCaseMessage = message.toUpperCase();
-        for (int i = 0; i < quantity; i++) {
-            System.out.println(upperCaseMessage);
-        }
-    }
-}
+include::example$/bpm-ex1/src/main/java/com/company/bpmex1/app/UpperCaseJavaDelegate.java[tags=delegate]
 ----
+<1> Целое число в выражении дает `Long`, поэтому пример преобразует значение через `Number`.
