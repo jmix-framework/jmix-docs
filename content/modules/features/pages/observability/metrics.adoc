@@ -472,7 +472,7 @@ An exemplar is the value of a single metric measurement together with the IDs of
 
 If tracing is enabled in the application, the Prometheus registry attaches exemplars to timer series, including Jmix timers: to the `_count` series and, with the <<percentiles,histogram>> enabled, to the `_bucket` series as well. A histogram is not required for exemplars.
 
-The `/actuator/prometheus` endpoint returns exemplars in the OpenMetrics text format. Prometheus can also request the protobuf format, and it does so first when native histograms are enabled (the `scrape_native_histograms: true` setting, as in the `grafana/otel-lgtm` image). In protobuf, the exemplars of the `_count` series are lost, and only the `_bucket` series keep theirs; without the histogram, Prometheus receives no exemplars at all. The order of formats is set in the scrape job by the `scrape_protocols` parameter, with the text formats first:
+The `/actuator/prometheus` endpoint returns exemplars in the OpenMetrics text format. When native histograms are enabled (the `scrape_native_histograms: true` setting, as in the `grafana/otel-lgtm` image), Prometheus requests the protobuf format first. In protobuf, the exemplars of the `_count` series are lost, and only the `_bucket` series keep theirs; without the histogram, Prometheus receives no exemplars. The order of formats is set in the scrape job by the `scrape_protocols` parameter, with the text formats first:
 
 [source,yaml]
 .prometheus.yaml
@@ -494,9 +494,9 @@ Going from a graph to a trace requires the following settings:
 
 An exemplar leads only to a trace; logs and the profile are opened from the trace. The *Logs for this span* button in the span details shows the log lines of this trace if the Tempo data source has the link to logs configured (*Trace to logs*), see xref:observability/logging.adoc#log-to-trace[Moving Between Log Lines and Traces]. The *Profiles for this span* button of the root span of a request opens the CPU profile for the time of this span if xref:observability/profiling.adoc#span-profiles[linking profiles to spans] is configured.
 
-With export over OTLP, exemplars are attached only to the `_bucket` series, see <<otlp>>. To show exemplars on graphs over the `_count` and `_sum` series, metrics are collected from the <<prometheus,`/actuator/prometheus`>> endpoint, while traces are still sent over OTLP.
+With export over OTLP, exemplars are attached only to the `_bucket` series (see <<otlp>>), so for graphs over the `_count` and `_sum` series, metrics are collected from the <<prometheus,`/actuator/prometheus`>> endpoint, while traces are sent over OTLP.
 
-An exemplar is the duration of one measurement, so it matches the graph only if the graph shows the same quantity. On a graph of the maximum, a point is the duration of a single operation and can lie below the line; the `_max` series has no exemplars of its own, so the query for exemplars is made over the `_count` series with the same tags. On a graph that sums several timers, such as the sum of the view opening stages, a point is the duration of one stage and does not match the line.
+On a graph of the maximum, an exemplar point is the duration of a single operation and can lie below the line. The `_max` series has no exemplars of its own, so the exemplar query of such a graph is made over the `_count` series with the same tags. On a graph that sums several timers, such as the view opening stages, a point is the duration of one stage and does not match the value of the line.
 
 For example, on the graph of the average loading duration of `petclinic_Owner`, about 40 ms, an exemplar point stands above the line: one loading of this entity that took 168 ms (the value `0.168` in seconds). The *Trace* link in the tooltip of the point opens the trace of this loading in *Explore*. *Ctrl+click* on the link opens the trace in a new tab, and the dashboard stays open.
 
@@ -523,7 +523,7 @@ Panels you do not need are removed in the dashboard edit mode, and a whole secti
 .The "Jmix 3 Monitoring" dashboard: the Overview and Views sections
 image::observability/dashboard-jmix-3-monitoring.png["The Jmix 3 Monitoring dashboard in Grafana: filters, overview tiles, opening rate, average and maximum opening time by view, average and maximum time of opening stages, views with the longest opening time, average and maximum closing time"]
 
-The "Jmix 3 Full Observability" dashboard adds traces, logs and profiles to the metrics. Its metric sections are the same as in "Jmix 3 Monitoring", and the average and maximum time graphs of single operations and stages show <<exemplars,exemplars>> that open the trace of an operation. The graphs of the view opening and closing time show no exemplars: their line is the sum or the maximum of the stages. The dashboard takes metrics from Prometheus, which collects them from the `/actuator/prometheus` endpoint and stores exemplars, traces from Tempo, logs from Loki and profiles from Pyroscope (see xref:observability/profiling.adoc[]). All four data sources are selected during import. Metrics are selected by the `application` tag, while traces, logs and profiles are selected by the OpenTelemetry service name, which equals `spring.application.name` by default, so the top row has two filters: *Application* and *Service*.
+The "Jmix 3 Full Observability" dashboard adds traces, logs and profiles to the metrics. Its metric sections are the same as in "Jmix 3 Monitoring", and the average and maximum time graphs of single operations and stages show <<exemplars,exemplars>> that open the trace of an operation. The dashboard takes metrics from Prometheus, which collects them from the `/actuator/prometheus` endpoint and stores exemplars, traces from Tempo, logs from Loki and profiles from Pyroscope (see xref:observability/profiling.adoc[]). All four data sources are selected during import. Metrics are selected by the `application` tag, while traces, logs and profiles are selected by the OpenTelemetry service name, which equals `spring.application.name` by default, so the top row has two filters: *Application* and *Service*.
 
 Sections that "Jmix 3 Monitoring" does not have:
 
@@ -552,7 +552,7 @@ The links between signals are configured not in the dashboard but in the Grafana
 |The Loki data source, *Derived fields*
 |===
 
-The trace window with the span tree, the span details and the span profile are standard Grafana features (*Explore*), not part of the dashboard. In the `grafana/otel-lgtm` image, the built-in data sources have all links configured except *Trace to profiles*; the *Trace* link for exemplars is configured as well. The Prometheus of the image receives metrics over OTLP and has no scrape jobs. To collect the `/actuator/prometheus` endpoint with it, copy the Prometheus configuration from the image, add the scrape job with the `scrape_protocols` parameter from the <<exemplars>> section, and mount the file in place of the original:
+The trace window with the span tree, the span details and the span profile are standard Grafana features (*Explore*), not part of the dashboard. In the `grafana/otel-lgtm` image, the built-in data sources have all links configured except *Trace to profiles*; the *Trace* link for exemplars is configured as well. The Prometheus of the image receives metrics over OTLP and stores exemplars; its configuration has no scrape jobs. To collect the `/actuator/prometheus` endpoint with it, copy the Prometheus configuration from the image, add the scrape job with the `scrape_protocols` parameter from the <<exemplars>> section, and mount the file in place of the original:
 
 [source,shell]
 ----
@@ -568,8 +568,6 @@ services:
     volumes:
       - ./prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
 ----
-
-A second Prometheus is not needed: exemplar storage is enabled in the Prometheus of the image.
 
 The flame graphs of the *Profiles* section start with Tomcat, Spring and Vaadin frames; how to read them is described in xref:observability/profiling.adoc#reading[Reading a Profile].
 
