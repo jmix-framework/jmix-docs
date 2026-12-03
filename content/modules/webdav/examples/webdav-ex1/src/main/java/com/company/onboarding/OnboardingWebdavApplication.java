@@ -49,6 +49,7 @@ public class OnboardingWebdavApplication implements AppShellConfigurator {
         return dataSourceProperties.initializeDataSourceBuilder().build();
     }
 
+    // tag::print-application-url[]
     @EventListener
     public void printApplicationUrl(final ApplicationStartedEvent event) {
         LoggerFactory.getLogger(OnboardingWebdavApplication.class).info("Application started at "
@@ -56,4 +57,5 @@ public class OnboardingWebdavApplication implements AppShellConfigurator {
                 + environment.getProperty("local.server.port")
                 + Strings.nullToEmpty(environment.getProperty("server.servlet.context-path")));
     }
+    // end::print-application-url[]
 }
