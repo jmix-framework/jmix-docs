@@ -401,15 +401,17 @@ management.otlp.metrics.export.url=http://localhost:4318/v1/metrics
 |`jmix_ui_views_milliseconds_sum` (в миллисекундах)
 
 |`jmix_ui_views_seconds_max`
-|нет
+|`jmix_ui_views_max_milliseconds`
 
 |`jmix_ui_views_seconds_bucket` — только при включённой гистограмме
 |`jmix_ui_views_milliseconds_bucket` — всегда, но без включённой гистограммы только с одним бакетом `le="+Inf"`, по которому перцентиль не вычисляется
 |===
 
-Запросы PromQL на этой странице записаны для эндпойнта `/actuator/prometheus`. При экспорте по OTLP замените в них `_seconds` на `_milliseconds`; значения длительности будут в миллисекундах.
+У серий также нет метки `instance`: Prometheus берёт её из атрибута ресурса `service.instance.id`, а приложение этот атрибут не передаёт.
 
-При экспорте по OTLP не передаются и <<exemplars,exemplars>>, поэтому перейти от графика метрики к трейсу нельзя.
+Запросы PromQL на этой странице записаны для эндпойнта `/actuator/prometheus`. При экспорте по OTLP замените в них `_seconds` на `_milliseconds`; значения длительности будут в миллисекундах. Со свойством `management.otlp.metrics.export.base-time-unit=seconds` приложение передаёт длительности в секундах, и серии получают суффикс `_seconds`, как у эндпойнта; своё имя остаётся только у максимума — `jmix_ui_views_max_seconds`.
+
+Начиная с Jmix 3.1, <<exemplars,exemplars>> передаются и по OTLP, но только вместе с сериями `_bucket`. Запросы по сериям `_count` и `_sum`, например запросы <<dashboards,готовых панелей мониторинга>>, их не показывают.
 
 Приложение отправляет метрики с интервалом, который задаёт свойство `management.otlp.metrics.export.step`; по умолчанию `1m`. Окно функций `rate()` и `increase()` в запросах должно вмещать хотя бы две отправки, то есть при интервале `1m` — не меньше `2m`. Иначе график покажет «No data».
 
@@ -468,17 +470,33 @@ management.metrics.tags.application=sales
 
 Exemplar — значение отдельного измерения метрики вместе с идентификаторами трейса и спана, в которых это измерение сделано. Grafana выводит exemplars точками поверх графика метрики. Точка показывает длительность конкретной операции и открывает её трейс: от всплеска на графике можно сразу перейти к запросу, который его вызвал.
 
-Если в приложении включена трассировка, реестр Prometheus прикрепляет exemplars к сериям таймеров, в том числе таймеров Jmix: к серии `_count`, а при включённой <<percentiles,гистограмме>> — и к сериям `_bucket`. Гистограмма для exemplars не обязательна. Эндпойнт `/actuator/prometheus` отдаёт exemplars только в формате OpenMetrics; Prometheus 3 запрашивает этот формат по умолчанию.
+Если в приложении включена трассировка, реестр Prometheus прикрепляет exemplars к сериям таймеров, в том числе таймеров Jmix: к серии `_count`, а при включённой <<percentiles,гистограмме>> — и к сериям `_bucket`. Гистограмма для exemplars не обязательна.
 
-Переход от графика к трейсу требует трёх настроек:
+Эндпойнт `/actuator/prometheus` отдаёт exemplars в текстовом формате OpenMetrics. Prometheus может запрашивать и формат protobuf, причём запрашивает его первым, если включены нативные гистограммы (настройка `scrape_native_histograms: true`, как в образе `grafana/otel-lgtm`). В protobuf exemplars серий `_count` теряются, сохраняются только exemplars серий `_bucket`; без гистограммы Prometheus не получает ни одного exemplar. Порядок форматов задаётся в задании сбора параметром `scrape_protocols`, текстовые форматы указываются первыми:
 
+[source,yaml]
+.prometheus.yaml
+----
+scrape_configs:
+  - job_name: jmix-app
+    metrics_path: /actuator/prometheus
+    scrape_protocols: [OpenMetricsText1.0.0, OpenMetricsText0.0.1, PrometheusText1.0.0, PrometheusText0.0.4]
+    static_configs:
+      - targets: ["host.docker.internal:8080"]
+----
+
+Переход от графика к трейсу требует следующих настроек:
+
+* Prometheus собирает эндпойнт `/actuator/prometheus` в текстовом формате, см. параметр `scrape_protocols` выше.
 * Prometheus запущен с параметром `--enable-feature=exemplar-storage`. Без него полученные exemplars не сохраняются.
 * В настройках источника данных Prometheus в Grafana, в разделе *Exemplars*, добавлена ссылка: метка `trace_id` и источник данных трейсов, например Tempo.
 * В запросе элемента визуализации включён переключатель *Exemplars*.
 
 Exemplar ведёт только к трейсу; логи и профиль открываются уже из трейса. Кнопка *Logs for this span* в подробностях спана показывает строки лога этого трейса, если в источнике данных Tempo настроен переход к логам (*Trace to logs*), см. xref:observability/logging.adoc#log-to-trace[Переход между строками лога и трейсами]. Кнопка *Profiles for this span* у корневого спана запроса открывает профиль процессора за время этого спана, если подключена xref:observability/profiling.adoc#span-profiles[связь профилей со спанами].
 
-Реестр OTLP в Micrometer exemplars не передаёт. Чтобы связать метрики с трейсами, которые отправляются по OTLP, метрики собирают с эндпойнта <<prometheus,`/actuator/prometheus`>>, а трейсы по-прежнему отправляют по OTLP.
+При экспорте по OTLP exemplars прикрепляются только к сериям `_bucket`, см. <<otlp>>. Чтобы exemplars были видны на графиках по сериям `_count` и `_sum`, метрики собирают с эндпойнта <<prometheus,`/actuator/prometheus`>>, а трейсы по-прежнему отправляют по OTLP.
+
+Exemplar — длительность одного измерения, поэтому он соответствует графику, только если график показывает ту же величину. На графике максимума точка — длительность отдельной операции, и она может оказаться ниже линии; у серии `_max` своих exemplars нет, поэтому запрос exemplars строится по серии `_count` с теми же метками. На графике, который складывает несколько таймеров, например этапы открытия экрана, точка — длительность одного этапа и линии не соответствует.
 
 Например, на графике средней длительности загрузки `petclinic_Owner`, около 40 мс, над линией стоит точка exemplar: одна загрузка этой сущности длительностью 168 мс (значение `0.168` в секундах). Ссылка *Trace* в подсказке точки открывает трейс этой загрузки в *Explore*. Ctrl+щелчок по ссылке открывает трейс в новой вкладке, и панель мониторинга остаётся открытой.
 
@@ -505,7 +523,7 @@ Exemplar ведёт только к трейсу; логи и профиль о�
 .Панель мониторинга «Jmix 3 Monitoring»: разделы Overview и Views
 image::observability/dashboard-jmix-3-monitoring.png["Панель мониторинга Jmix 3 Monitoring в Grafana: фильтры, плитки обзора, частота, среднее и максимальное время открытия по экранам, среднее и максимальное время этапов открытия, экраны с наибольшим временем открытия, среднее и максимальное время закрытия"]
 
-Панель мониторинга «Jmix 3 Full Observability» дополняет метрики трейсами, логами и профилями. Её метрические разделы совпадают с разделами «Jmix 3 Monitoring», а на графиках выводятся <<exemplars,exemplars>>, по которым открывается трейс операции. Метрики панель мониторинга берёт из Prometheus, который собирает их с эндпойнта `/actuator/prometheus` и сохраняет exemplars, трейсы — из Tempo, логи — из Loki, профили — из Pyroscope (см. xref:observability/profiling.adoc[]). При импорте указываются все четыре источника данных. Метрики отбираются по тегу `application`, а трейсы, логи и профили — по имени сервиса OpenTelemetry, которое по умолчанию равно `spring.application.name`, поэтому в верхней строке два фильтра: *Application* и *Service*.
+Панель мониторинга «Jmix 3 Full Observability» дополняет метрики трейсами, логами и профилями. Её метрические разделы совпадают с разделами «Jmix 3 Monitoring», а на графиках среднего и максимального времени отдельных операций и этапов выводятся <<exemplars,exemplars>>, по которым открывается трейс операции. Графики времени открытия и закрытия экрана exemplars не показывают: их линия — сумма или максимум по этапам. Метрики панель мониторинга берёт из Prometheus, который собирает их с эндпойнта `/actuator/prometheus` и сохраняет exemplars, трейсы — из Tempo, логи — из Loki, профили — из Pyroscope (см. xref:observability/profiling.adoc[]). При импорте указываются все четыре источника данных. Метрики отбираются по тегу `application`, а трейсы, логи и профили — по имени сервиса OpenTelemetry, которое по умолчанию равно `spring.application.name`, поэтому в верхней строке два фильтра: *Application* и *Service*.
 
 Разделы, которых нет в «Jmix 3 Monitoring»:
 
@@ -534,7 +552,24 @@ image::observability/dashboard-jmix-3-monitoring.png["Панель монито�
 |Источник данных Loki, *Derived fields*
 |===
 
-Окно трейса с деревом спанов, подробности спана и профиль спана — стандартные средства Grafana (*Explore*), а не часть панели мониторинга. В образе `grafana/otel-lgtm` у встроенных источников данных настроены все переходы, кроме *Trace to profiles*. Источник данных Prometheus, который собирает эндпойнт `/actuator/prometheus`, добавляют отдельно, и ссылку *Trace* для exemplars в нём задают вручную.
+Окно трейса с деревом спанов, подробности спана и профиль спана — стандартные средства Grafana (*Explore*), а не часть панели мониторинга. В образе `grafana/otel-lgtm` у встроенных источников данных настроены все переходы, кроме *Trace to profiles*; ссылка *Trace* для exemplars тоже настроена. Prometheus образа принимает метрики по OTLP, заданий сбора в нём нет. Чтобы он собирал эндпойнт `/actuator/prometheus`, конфигурацию Prometheus копируют из образа, добавляют задание сбора с параметром `scrape_protocols` из раздела <<exemplars>> и подключают файл вместо исходного:
+
+[source,shell]
+----
+docker run --rm --entrypoint cat grafana/otel-lgtm /otel-lgtm/prometheus.yaml > prometheus.yaml
+----
+
+[source,yaml]
+.docker-compose.yml
+----
+services:
+  lgtm:
+    image: grafana/otel-lgtm
+    volumes:
+      - ./prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
+----
+
+Второй Prometheus не нужен: хранение exemplars в Prometheus образа включено.
 
 Флейм-графы раздела *Profiles* начинаются с кадров Tomcat, Spring и Vaadin, приёмы их чтения описаны в разделе xref:observability/profiling.adoc#reading[Чтение профиля].
 
