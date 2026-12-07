@@ -5,8 +5,8 @@ import com.vaadin.flow.component.page.AppShellConfigurator;
 import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.page.Push;
 import com.vaadin.flow.server.PWA;
-import com.vaadin.flow.theme.Theme;
-import com.vaadin.flow.theme.lumo.Lumo;
+import com.vaadin.flow.theme.aura.Aura;
+import io.jmix.flowui.theme.aura.JmixAura;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
@@ -22,10 +22,11 @@ import org.springframework.core.env.Environment;
 import javax.sql.DataSource;
 
 @Push
-@Theme(value = "onboarding-webdav")
-@PWA(name = "Onboarding Webdav", shortName = "Onboarding Webdav")
+@StyleSheet(Aura.STYLESHEET)
+@StyleSheet(JmixAura.STYLESHEET)
+@StyleSheet("themes/onboarding-webdav-aura/styles.css")
+@PWA(name = "Onboarding Webdav", shortName = "Onboarding Webdav", offline = false)
 @SpringBootApplication
-@StyleSheet(Lumo.UTILITY_STYLESHEET)
 public class OnboardingWebdavApplication implements AppShellConfigurator {
 
     @Autowired
