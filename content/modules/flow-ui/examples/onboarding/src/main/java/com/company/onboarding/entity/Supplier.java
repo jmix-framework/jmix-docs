@@ -23,7 +23,8 @@ import java.util.UUID;
         templateParams = """
                 {
                     "includeProperties": ["createdBy", "createdDate"], 
-                    "excludeProperties": ["internalNote"]
+                    "excludeProperties": ["internalNote"],
+                    "detailDialogMode": true
                 }
                 """
 )
