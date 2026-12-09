@@ -3,12 +3,18 @@ package com.company.ldapex1.security;
 import com.company.ldapex1.entity.User;
 import io.jmix.securitydata.user.AbstractDatabaseUserRepository;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 
+/**
+ * In the in-memory-users profile, {@link InMemoryUserManagementConfiguration} registers
+ * this repository without {@code @Primary}.
+ */
 @Primary
+@Profile("!in-memory-users")
 @Component("UserRepository")
 public class DatabaseUserRepository extends AbstractDatabaseUserRepository<User> {
 
