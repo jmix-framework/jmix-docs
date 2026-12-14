@@ -5,8 +5,7 @@ import io.jmix.flowui.exception.AbstractUiExceptionHandler;
 import io.jmix.restds.exception.RestDataStoreAccessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.lang.NonNull;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 // tag::exception-handler[]
@@ -23,7 +22,7 @@ public class RestDataStoreAccessExceptionHandler extends AbstractUiExceptionHand
     }
 
     @Override
-    protected void doHandle(@NonNull String className, @NonNull String message, @Nullable Throwable throwable) {
+    protected void doHandle(String className, String message, @Nullable Throwable throwable) {
         log.warn(message);
 
         if (throwable instanceof RestDataStoreAccessException exception) {

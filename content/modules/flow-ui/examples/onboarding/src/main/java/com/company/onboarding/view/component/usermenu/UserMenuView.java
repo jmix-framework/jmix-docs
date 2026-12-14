@@ -49,7 +49,7 @@ import io.jmix.flowui.view.*;
 // tag::import-autowired[]
 import org.springframework.beans.factory.annotation.Autowired;
 // end::import-autowired[]
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 // tag::import-user-details[]
 import org.springframework.security.core.userdetails.UserDetails;
 // end::import-user-details[]

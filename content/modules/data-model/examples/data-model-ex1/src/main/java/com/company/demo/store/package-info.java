@@ -1,4 +1,4 @@
-@NonNullApi
+@NullMarked
 package com.company.demo.store;
 
-import org.springframework.lang.NonNullApi;
+import org.jspecify.annotations.NullMarked;

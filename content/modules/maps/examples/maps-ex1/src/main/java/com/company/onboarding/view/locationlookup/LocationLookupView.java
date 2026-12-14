@@ -24,7 +24,7 @@ import io.jmix.mapsflowui.kit.component.model.style.image.IconStyle;
 import io.jmix.mapsflowui.kit.component.model.style.stroke.Stroke;
 import io.jmix.mapsflowui.kit.component.model.style.text.TextStyle;
 import org.locationtech.jts.geom.Geometry;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;

@@ -2,7 +2,7 @@ package com.company.onboarding.entity;
 
 import io.jmix.core.metamodel.datatype.EnumClass;
 
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 
 
 public enum LocationType implements EnumClass<Integer> {
