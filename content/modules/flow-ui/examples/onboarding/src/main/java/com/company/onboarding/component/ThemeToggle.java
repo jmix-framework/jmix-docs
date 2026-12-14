@@ -9,6 +9,7 @@ import com.vaadin.flow.component.shared.HasTooltip;
 import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.shared.Registration;
 import io.jmix.flowui.kit.component.HasTitle;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Set;
 import java.util.function.Predicate;
@@ -23,7 +24,7 @@ public class ThemeToggle extends Component implements ClickNotifier<ThemeToggle>
 
     public static final String STORAGE_KEY_PROPERTY = "storageKey";
     public static final String THEME_CHANGED_EVENT = "theme-changed";
-    protected Component iconComponent;
+    protected @Nullable Component iconComponent;
 
     public ThemeToggle() {
         setIcon(createDefaultIcon());
@@ -53,11 +54,11 @@ public class ThemeToggle extends Component implements ClickNotifier<ThemeToggle>
         updateThemeAttribute();
     }
 
-    public Component getIcon() {
+    public @Nullable Component getIcon() {
         return iconComponent;
     }
 
-    public void setIcon(Component icon) {
+    public void setIcon(@Nullable Component icon) {
         if (icon != null && icon.getElement().isTextNode()) {
             throw new IllegalArgumentException("Text node can't be used as an icon.");
         }

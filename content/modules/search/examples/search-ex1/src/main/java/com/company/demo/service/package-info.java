@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-@NonNullApi
+@NullMarked
 package com.company.demo.service;
 
-import org.springframework.lang.NonNullApi;
+import org.jspecify.annotations.NullMarked;
