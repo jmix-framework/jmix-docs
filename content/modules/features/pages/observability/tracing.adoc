@@ -60,9 +60,9 @@ management.tracing.sampling.probability=1.0
 |===
 |Наблюдение |Имя спана |Атрибуты
 
-.4+|`jmix.data.load`
+.5+|`jmix.data.load`
 |`load entity`
-.4+|`method`, `entity.name` (кроме операций со значениями), `jpql.query`, `jpql.parameters`, `properties` (для операций со значениями)
+.5+|`method`, `entity.name` (кроме операций со значениями), `jpql.query`, `jpql.parameter_names`, `jpql.parameters`, `properties` (для операций со значениями)
 
 |`load list of entities`
 
@@ -70,9 +70,11 @@ management.tracing.sampling.probability=1.0
 
 |`load values`
 
+|`count values`
+
 |`jmix.data.save`
 |`save entities`
-|`method`, `dataStore`, `entitiesToSave.count`, `entitiesToRemove.count`
+|`method`, `store.name`, `entities_to_save.count`, `entities_to_remove.count`
 
 |`jmix.ui.views`
 |`view lifecycle`
@@ -84,7 +86,7 @@ management.tracing.sampling.probability=1.0
 
 |`jmix.ui.data`
 |`data loader lifecycle`
-|`lifecycle.name`, `loader.id`, `full_loader_id`, `view.id`, `fragment.id`
+|`lifecycle.name`, `loader.id`, `loader.full_id`, `view.id`, `fragment.id`
 
 |`jmix.ui.actions`
 |`execute action`
@@ -100,20 +102,23 @@ management.tracing.sampling.probability=1.0
 |`jpql.query`
 |Текст JPQL-запроса
 
+|`jpql.parameter_names`
+|Имена параметров запроса, например `[email, status]`. Добавляется, если у запроса есть параметры
+
 |`jpql.parameters`
-|Параметры запроса с их значениями. Добавляется, если у запроса есть параметры
+|Параметры запроса с их значениями, например `{email=alice@company.com, status=ACTIVE}`. Добавляется, если у запроса есть параметры и включено свойство xref:ROOT:app-properties.adoc#jmix.core.data-observation-query-parameter-values-enabled[jmix.core.data-observation-query-parameter-values-enabled], см. <<parameter-values>>
 
 |`properties`
 |Список свойств загружаемых значений
 
-|`entitiesToSave.count`, `entitiesToRemove.count`
+|`entities_to_save.count`, `entities_to_remove.count`
 |Количество сохраняемых и удаляемых сущностей каждого типа, например `{Order_=1, OrderLine_=3}`
 
-|`full_loader_id`
+|`loader.full_id`
 |Исходный идентификатор загрузчика, если в `loader.id` записано `<generated>`
 |===
 
-Подсчёт значений через `DataManager.getCount(ValueLoadContext)` записывается спаном с именем `load values` и атрибутом `method=getCount`.
+Подсчёт значений через `DataManager.getCount(ValueLoadContext)` записывается спаном с именем `count values` и атрибутом `method=getCount`.
 
 Например, в трейсе открытия списка визитов в портале спан `data loader lifecycle` загрузчика экрана содержит загрузку через REST DataStore и обработку запроса во втором приложении:
 
@@ -128,7 +133,7 @@ view lifecycle (beforeShow)                              jmix-petclinic-portal
                     └── load list of entities            jmix-petclinic
 ----
 
-У спана `load list of entities` во втором приложении есть атрибуты Jmix: `entity.name` (`petclinic_Visit`), `jpql.query` с текстом JPQL-запроса, `method` с операцией и `jmix.user.username` с пользователем, от имени которого выполнен запрос.
+У спана `load list of entities` во втором приложении есть атрибуты Jmix: `entity.name` (`petclinic_Visit`), `jpql.query` с текстом JPQL-запроса, `method` с операцией и `jmix.user.username` с пользователем, от имени которого выполнен запрос. В этом приложении включено свойство xref:ROOT:app-properties.adoc#jmix.core.use-user-info-for-observation[jmix.core.use-user-info-for-observation], см. <<user-context>>.
 
 .Спан загрузки данных и его атрибуты в Grafana Tempo
 image::observability/trace-span-attributes.png["Фрагмент трейса в Grafana: view lifecycle, data loader lifecycle, load list of entities, http post и атрибуты спана entity.name, jmix.user.username, jpql.query, method"]
@@ -138,14 +143,24 @@ image::observability/trace-span-attributes.png["Фрагмент трейса в
 [[user-context]]
 == Атрибуты пользователя и арендатора
 
-При включённом свойстве xref:ROOT:app-properties.adoc#jmix.core.use-user-info-for-observation[jmix.core.use-user-info-for-observation] (значение по умолчанию) ко всем спанам добавляются атрибуты:
+При включённом свойстве xref:ROOT:app-properties.adoc#jmix.core.use-user-info-for-observation[jmix.core.use-user-info-for-observation] ко всем спанам приложения, в том числе к спанам других библиотек, добавляются атрибуты:
 
 * `jmix.user.username` — имя текущего пользователя;
-* `jmix.user.tenantId` — идентификатор арендатора в приложениях с xref:multitenancy:index.adoc[мультиарендностью].
+* `jmix.user.tenant_id` — идентификатор арендатора в приложениях с xref:multitenancy:index.adoc[мультиарендностью].
 
-По `jmix.user.username` в системе трассировки находят запросы конкретного пользователя. Если имена пользователей не должны попадать в систему трассировки, задайте свойству значение `false`.
+По умолчанию свойство имеет значение `false`. По `jmix.user.username` в системе трассировки находят запросы конкретного пользователя. Свойство включают, если хранение имён пользователей в системе трассировки допустимо.
 
-Атрибут `jpql.parameters` содержит значения параметров запросов, в том числе персональные данные из условий поиска. Учитывайте это при настройке доступа к системе хранения трейсов.
+[[parameter-values]]
+== Значения параметров запроса
+
+Если у запроса есть параметры, спан загрузки данных получает их имена в атрибуте `jpql.parameter_names`. Значения записываются в атрибут `jpql.parameters` только при включённом свойстве xref:ROOT:app-properties.adoc#jmix.core.data-observation-query-parameter-values-enabled[jmix.core.data-observation-query-parameter-values-enabled], по умолчанию `false`:
+
+[source,properties]
+----
+jmix.core.data-observation-query-parameter-values-enabled=true
+----
+
+Значения могут содержать персональные данные, например адрес электронной почты, по которому приложение ищет запись. Учитывайте это при настройке доступа к системе хранения трейсов. Параметры условий запроса, например условий фильтров UI, не записываются ни в один из атрибутов.
 
 [[propagation]]
 == Передача контекста между сервисами
@@ -164,7 +179,7 @@ image::observability/trace-span-attributes.png["Фрагмент трейса в
 { name = "load list of entities" && duration > 500ms }
 ----
 
-Все спаны жизненного цикла экрана `User.list`, открытого пользователем `admin`:
+Все спаны жизненного цикла экрана `User.list`, открытого пользователем `admin` (атрибуты пользователя должны быть включены, см. <<user-context>>):
 
 [source,text]
 ----
@@ -200,7 +215,7 @@ include::example$/observability-ex1/src/main/java/com/company/demo/sales/OrderSe
 * Сохраняется доля трейсов, обычно от 1 до 10%, см. <<sampling>>.
 * Чтобы сохранять все трейсы с ошибками и медленные запросы, решение принимают после завершения трейса в OpenTelemetry Collector с процессором https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/tailsamplingprocessor[tail_sampling^]. В этом случае приложение отправляет в Collector все трейсы (`management.tracing.sampling.probability=1.0`), а отбор выполняет Collector.
 * Ненужные наблюдения отключаются свойством `management.observations.enable` по префиксу имени, вместе с их спанами и метриками. Например, Spring Security добавляет к каждому запросу несколько спанов цепочки фильтров; их отключает `management.observations.enable.spring.security=false`.
-* Спаны содержат персональные данные (`jpql.parameters`, `jmix.user.username`), см. <<user-context>>; от этого зависят выбор системы хранения трейсов и права доступа к ней.
+* Спаны могут содержать персональные данные (`jpql.parameters`, `jmix.user.username`), если включены свойства из разделов <<user-context>> и <<parameter-values>>; от этого зависят выбор системы хранения трейсов и права доступа к ней.
 * Срок хранения трейсов в Tempo задаётся параметром `compactor.compaction.block_retention`.
 
 [[see-also]]
