@@ -2,9 +2,9 @@ package com.company.bpmex1.app;
 
 import io.jmix.bpm.data.form.FormData;
 import io.jmix.bpm.processform.ProcessFormDataExtractor;
-import org.apache.logging.log4j.util.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -25,15 +25,18 @@ public class FormDataController {
             @RequestParam(required = false) String taskId,
             @RequestParam(required = false) String processDefinitionId) {
 
-        if (Strings.isEmpty(taskId) && Strings.isEmpty(processDefinitionId)) {
+        boolean hasTaskId = StringUtils.hasText(taskId);
+        boolean hasProcessDefinitionId = StringUtils.hasText(processDefinitionId);
+
+        if (!hasTaskId && !hasProcessDefinitionId) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The taskId or processDefinitionId parameter has to be provided");
         }
 
-        if (!Strings.isEmpty(taskId) && !Strings.isEmpty(processDefinitionId)) {
+        if (hasTaskId && hasProcessDefinitionId) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The request cannot contain both taskId and processDefinitionId.");
         }
 
-        if (Strings.isEmpty(taskId)) {
+        if (!hasTaskId) {
             return processFormDataExtractor.getStartFormData(processDefinitionId); // <1>
         } else {
             return processFormDataExtractor.getTaskFormData(taskId); // <2>
