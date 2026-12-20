@@ -60,9 +60,9 @@ The span name in the tracing system differs from the observation name: for examp
 |===
 |Observation |Span name |Attributes
 
-.4+|`jmix.data.load`
+.5+|`jmix.data.load`
 |`load entity`
-.4+|`method`, `entity.name` (except operations with values), `jpql.query`, `jpql.parameters`, `properties` (for operations with values)
+.5+|`method`, `entity.name` (except operations with values), `jpql.query`, `jpql.parameter_names`, `jpql.parameters`, `properties` (for operations with values)
 
 |`load list of entities`
 
@@ -70,9 +70,11 @@ The span name in the tracing system differs from the observation name: for examp
 
 |`load values`
 
+|`count values`
+
 |`jmix.data.save`
 |`save entities`
-|`method`, `dataStore`, `entitiesToSave.count`, `entitiesToRemove.count`
+|`method`, `store.name`, `entities_to_save.count`, `entities_to_remove.count`
 
 |`jmix.ui.views`
 |`view lifecycle`
@@ -84,7 +86,7 @@ The span name in the tracing system differs from the observation name: for examp
 
 |`jmix.ui.data`
 |`data loader lifecycle`
-|`lifecycle.name`, `loader.id`, `full_loader_id`, `view.id`, `fragment.id`
+|`lifecycle.name`, `loader.id`, `loader.full_id`, `view.id`, `fragment.id`
 
 |`jmix.ui.actions`
 |`execute action`
@@ -100,20 +102,23 @@ The values of the tags shared with metrics are described on the xref:features:ob
 |`jpql.query`
 |The JPQL query text
 
+|`jpql.parameter_names`
+|The names of the query parameters, for example `[email, status]`. Added if the query has parameters
+
 |`jpql.parameters`
-|The query parameters with their values. Added if the query has parameters
+|The query parameters with their values, for example `{email=alice@company.com, status=ACTIVE}`. Added if the query has parameters and the xref:ROOT:app-properties.adoc#jmix.core.data-observation-query-parameter-values-enabled[jmix.core.data-observation-query-parameter-values-enabled] property is enabled, see <<parameter-values>>
 
 |`properties`
 |The list of properties of the loaded values
 
-|`entitiesToSave.count`, `entitiesToRemove.count`
+|`entities_to_save.count`, `entities_to_remove.count`
 |The number of saved and removed entities of each type, for example `{Order_=1, OrderLine_=3}`
 
-|`full_loader_id`
+|`loader.full_id`
 |The original loader ID, if `loader.id` contains `<generated>`
 |===
 
-Counting values through `DataManager.getCount(ValueLoadContext)` is recorded as a span named `load values` with the `method=getCount` attribute.
+Counting values through `DataManager.getCount(ValueLoadContext)` is recorded as a span named `count values` with the `method=getCount` attribute.
 
 For example, in the trace of opening the visit list in the portal, the `data loader lifecycle` span of the view loader contains loading through REST DataStore and request processing in the second application:
 
@@ -128,7 +133,7 @@ view lifecycle (beforeShow)                              jmix-petclinic-portal
                     └── load list of entities            jmix-petclinic
 ----
 
-The `load list of entities` span in the second application has the Jmix attributes: `entity.name` (`petclinic_Visit`), `jpql.query` with the JPQL query text, `method` with the operation and `jmix.user.username` with the user on whose behalf the query was executed.
+The `load list of entities` span in the second application has the Jmix attributes: `entity.name` (`petclinic_Visit`), `jpql.query` with the JPQL query text, `method` with the operation and `jmix.user.username` with the user on whose behalf the query was executed. The xref:ROOT:app-properties.adoc#jmix.core.use-user-info-for-observation[jmix.core.use-user-info-for-observation] property is enabled in this application, see <<user-context>>.
 
 .A data loading span and its attributes in Grafana Tempo
 image::observability/trace-span-attributes.png["A part of a trace in Grafana: view lifecycle, data loader lifecycle, load list of entities, http post and the entity.name, jmix.user.username, jpql.query, method span attributes"]
@@ -138,14 +143,24 @@ How to find extra and slow database queries using data loading spans is describe
 [[user-context]]
 == User and Tenant Attributes
 
-When the xref:ROOT:app-properties.adoc#jmix.core.use-user-info-for-observation[jmix.core.use-user-info-for-observation] property is enabled (the default), all spans get the attributes:
+When the xref:ROOT:app-properties.adoc#jmix.core.use-user-info-for-observation[jmix.core.use-user-info-for-observation] property is enabled, all spans of the application, including spans of other libraries, get the attributes:
 
 * `jmix.user.username`: the current username;
-* `jmix.user.tenantId`: the tenant ID in applications with xref:multitenancy:index.adoc[multitenancy].
+* `jmix.user.tenant_id`: the tenant ID in applications with xref:multitenancy:index.adoc[multitenancy].
 
-The `jmix.user.username` attribute lets you find the requests of a particular user in the tracing system. If usernames must not get into the tracing system, set the property to `false`.
+The property is `false` by default. The `jmix.user.username` attribute lets you find the requests of a particular user in the tracing system. Enable the property if usernames are allowed in the tracing system.
 
-The `jpql.parameters` attribute contains query parameter values, including personal data from search conditions. Take this into account when configuring access to the trace storage.
+[[parameter-values]]
+== Query Parameter Values
+
+When a query has parameters, the data loading span gets their names in the `jpql.parameter_names` attribute. The values are written to the `jpql.parameters` attribute only when the xref:ROOT:app-properties.adoc#jmix.core.data-observation-query-parameter-values-enabled[jmix.core.data-observation-query-parameter-values-enabled] property is enabled, `false` by default:
+
+[source,properties]
+----
+jmix.core.data-observation-query-parameter-values-enabled=true
+----
+
+The values can contain personal data, such as an email that the application searches by. Take this into account when configuring access to the trace storage. Parameters of query conditions, such as the conditions of UI filters, are written to neither attribute.
 
 [[propagation]]
 == Context Propagation Between Services
@@ -164,7 +179,7 @@ Traces are searched with TraceQL queries. Span attributes are given with the `sp
 { name = "load list of entities" && duration > 500ms }
 ----
 
-All lifecycle spans of the `User.list` view opened by the `admin` user:
+All lifecycle spans of the `User.list` view opened by the `admin` user (the user attributes must be enabled, see <<user-context>>):
 
 [source,text]
 ----
@@ -200,7 +215,7 @@ A full example with a user registration span is given in the xref:observability-
 * A share of traces is kept, usually from 1 to 10%, see <<sampling>>.
 * To keep all traces with errors and slow requests, the decision is made after the trace completes, in OpenTelemetry Collector with the https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/tailsamplingprocessor[tail_sampling^] processor. In this case, the application sends all traces to the Collector (`management.tracing.sampling.probability=1.0`), and the Collector does the filtering.
 * Unneeded observations are disabled by the `management.observations.enable` property by name prefix, together with their spans and metrics. For example, Spring Security adds several filter chain spans to every request; `management.observations.enable.spring.security=false` disables them.
-* Spans contain personal data (`jpql.parameters`, `jmix.user.username`), see <<user-context>>; this affects the choice of the trace storage system and access rights to it.
+* Spans can contain personal data (`jpql.parameters`, `jmix.user.username`) when the properties described in <<user-context>> and <<parameter-values>> are enabled; this affects the choice of the trace storage system and access rights to it.
 * The trace retention period in Tempo is set by the `compactor.compaction.block_retention` parameter.
 
 [[see-also]]
